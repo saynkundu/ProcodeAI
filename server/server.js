@@ -2,13 +2,17 @@ import 'dotenv/config'
 import express from 'express'
 import cors from 'cors'
 import OpenAI from 'openai'
+import { neon } from '@neondatabase/serverless'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
 const app = express()
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', credentials: true }))
+const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null
+if (process.env.VERCEL && !sql) throw new Error('DATABASE_URL must be configured on Vercel.')
+const clientOrigin = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').replace(/\/+$/, '')
+app.use(cors({ origin: clientOrigin, credentials: true }))
 app.use(express.json({ limit: '1mb' }))
 
 const openai = process.env.OPENAI_API_KEY ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY }) : null
@@ -42,14 +46,22 @@ app.post('/api/auth/login', (req, res) => {
   if (typeof password !== 'string' || !safeEqual(password, appPassword)) return res.status(401).json({ error: 'Incorrect password.' })
   const expiresAt = Date.now() + sessionLifetime
   res.cookie(sessionCookie, makeSessionToken(expiresAt), {
-    httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production',
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+    maxAge: sessionLifetime,
     path: '/api'
   })
   res.json({ authenticated: true })
 })
 app.get('/api/auth/session', (req, res) => res.json({ authenticated: hasValidSession(req) }))
 app.post('/api/auth/logout', (_req, res) => {
-  res.clearCookie(sessionCookie, { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/api' })
+  res.clearCookie(sessionCookie, {
+    httpOnly: true,
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/api'
+  })
   res.json({ authenticated: false })
 })
 app.use('/api', (req, res, next) => {
@@ -61,17 +73,64 @@ app.use('/api', (req, res, next) => {
 const dataDirectory = process.env.DATA_DIR ? resolve(process.env.DATA_DIR) : resolve(dirname(fileURLToPath(import.meta.url)), 'data')
 const problemsFile = resolve(dataDirectory, 'problems.json')
 let savedProblems
-async function readSavedProblems() {
-  if (savedProblems) return savedProblems
-  try { savedProblems = JSON.parse(await readFile(problemsFile, 'utf8')) }
-  catch (err) {
+let databaseReady
+
+async function readProblemsFile() {
+  try {
+    const problems = JSON.parse(await readFile(problemsFile, 'utf8'))
+    return Array.isArray(problems) ? problems : []
+  } catch (err) {
     if (err.code !== 'ENOENT') throw err
-    savedProblems = []
+    return []
   }
-  if (!Array.isArray(savedProblems)) savedProblems = []
+}
+
+async function ensureDatabaseReady() {
+  if (!sql) return
+  if (!databaseReady) {
+    databaseReady = (async () => {
+      await sql`CREATE TABLE IF NOT EXISTS procode_app_state (
+        id integer PRIMARY KEY CHECK (id = 1),
+        problems jsonb NOT NULL DEFAULT '[]'::jsonb,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )`
+      const rows = await sql`SELECT id FROM procode_app_state WHERE id = 1`
+      if (!rows.length) {
+        const existingProblems = await readProblemsFile()
+        await sql`INSERT INTO procode_app_state (id, problems)
+          VALUES (1, ${JSON.stringify(existingProblems)}::jsonb)
+          ON CONFLICT (id) DO NOTHING`
+      }
+    })()
+  }
+  try {
+    await databaseReady
+  } catch (err) {
+    databaseReady = undefined
+    throw err
+  }
+}
+
+async function readSavedProblems() {
+  if (sql) {
+    await ensureDatabaseReady()
+    const rows = await sql`SELECT problems FROM procode_app_state WHERE id = 1`
+    const problems = rows[0]?.problems
+    return Array.isArray(problems) ? problems : []
+  }
+  if (savedProblems) return savedProblems
+  savedProblems = await readProblemsFile()
   return savedProblems
 }
 async function writeSavedProblems(problems) {
+  if (sql) {
+    await ensureDatabaseReady()
+    await sql`INSERT INTO procode_app_state (id, problems, updated_at)
+      VALUES (1, ${JSON.stringify(problems)}::jsonb, now())
+      ON CONFLICT (id) DO UPDATE
+      SET problems = EXCLUDED.problems, updated_at = now()`
+    return
+  }
   await mkdir(dirname(problemsFile), { recursive: true })
   await writeFile(problemsFile, JSON.stringify(problems, null, 2), 'utf8')
   savedProblems = problems

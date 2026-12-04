@@ -2,12 +2,20 @@
   "name": "procode-ai-server",
   "version": "1.0.0",
   "type": "module",
-  "scripts": { "dev": "nodemon server.js", "start": "node server.js" },
+  "scripts": {
+    "dev": "nodemon server.js",
+    "start": "node server.js"
+  },
   "dependencies": {
+    "@neon/config": "^1.14.16",
+    "@neon/env": "^2.1.19",
+    "@neondatabase/serverless": "^1.2.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "openai": "^4.77.0"
   },
-  "devDependencies": { "nodemon": "^3.1.7" }
+  "devDependencies": {
+    "nodemon": "^3.1.7"
+  }
 }

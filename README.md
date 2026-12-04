@@ -22,21 +22,23 @@ npm run dev
 Open http://localhost:5173.
 
 ## Environment
-The backend reads `server/.env`. A local development file is included with safe defaults. The app password is `procode123`; change `APP_PASSWORD` in `server/.env` to choose your own, then restart the backend. Login is remembered for the current tab only. Add your OpenAI API key to `OPENAI_API_KEY` when you're ready to use AI hints and reviews. Keep these values on the backend; never put them in the frontend.
+The backend reads `server/.env`. A local development file is included with safe defaults. Set `DATABASE_URL` to your Neon pooled connection string to store the saved problem list in Postgres; without it, local development uses `server/data/problems.json`. The app password is `procode123`; change `APP_PASSWORD` in `server/.env` to choose your own, then restart the backend. Login is remembered for the current tab only. Add your OpenAI API key to `OPENAI_API_KEY` when you're ready to use AI hints and reviews. Keep these values on the backend; never put them in the frontend.
 
 Code execution is optional and needs a Judge0 service. Set `JUDGE0_BASE_URL` to its endpoint, and add `JUDGE0_API_KEY` and `JUDGE0_HOST` if that service requires them. Leave these blank to use problem lookup and the practice workspace without code execution.
 
-Problems are stored by the backend in `server/data/problems.json` and cached in the browser. Keep the server data directory when moving or backing up this local setup.
+In local development, problems are stored by the backend in `server/data/problems.json` and cached in the browser. When `DATABASE_URL` is configured, the backend creates a `procode_app_state` table in Neon and stores the saved problem list there. If the table is empty on first access, it imports the local JSON file when available.
 
 The frontend can override the API base with `client/.env`:
 `VITE_API_URL=http://localhost:5000/api`
 
-## Deploy to Render
-Create two services from the same GitHub repository:
-- **Backend web service:** root directory `server`, build command `npm ci`, start command `npm start`.
-- **Frontend static site:** root directory `client`, build command `npm ci && npm run build`, publish directory `dist`. Set `VITE_API_URL` to `https://<your-backend>.onrender.com/api`.
+## Deploy to Vercel with Neon
+Create a Neon project and use its pooled connection string as `DATABASE_URL` in the Vercel backend project's environment variables. The backend creates its table on first use and imports `server/data/problems.json` if that file is present and the table has no saved row. Vercel deployments require `DATABASE_URL`.
 
-Attach a persistent disk to the backend mounted at `/var/data`, and set `DATA_DIR=/var/data`. Set `CLIENT_ORIGIN` to the frontend's `onrender.com` URL, `APP_PASSWORD` to your chosen login password, `APP_SESSION_SECRET` to a long random value, and `OPENAI_API_KEY` to your key. Add the Judge0 variables only if you use code execution. Render's default service filesystem is temporary; the disk keeps the problem list across deploys.
+Create two Vercel projects from the same GitHub repository:
+- **Backend:** root directory `server`; Vercel detects the Express app. Set `DATABASE_URL`, `CLIENT_ORIGIN` to the exact frontend origin without a trailing slash, `APP_PASSWORD`, and a long random `APP_SESSION_SECRET`. Add `OPENAI_API_KEY` and Judge0 variables if you use those features.
+- **Frontend:** root directory `client`; build command `npm run build`, output directory `dist`. Set `VITE_API_URL` to `https://<your-backend>.vercel.app/api`.
+
+The frontend sends credentialed requests and the backend allows the origin in `CLIENT_ORIGIN`. Production login cookies are marked `SameSite=None; Secure` for the separate deployments.
 
 ## What works in this MVP
 - Look up a LeetCode problem by number and add it to your library.

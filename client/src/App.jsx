@@ -6,6 +6,16 @@ import { Check, Code2, Filter, Lightbulb, Plus, Search, Trash2, ArrowLeft, Spark
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 const apiFetch = (path, options = {}) => fetch(`${API}${path}`, { ...options, credentials: 'include' })
+async function readApiJson(response) {
+  const contentType = response.headers.get('content-type') || ''
+  if (!contentType.toLowerCase().includes('application/json')) {
+    const detail = response.status === 404
+      ? `API endpoint not found (HTTP 404). Check that VITE_API_URL is the backend URL ending in /api. Current value: ${API}`
+      : `Backend returned a non-JSON response (HTTP ${response.status}). Check that VITE_API_URL points to the deployed backend.`
+    throw new Error(detail)
+  }
+  return response.json()
+}
 const starters = {
   Python: 'class Solution:\n    def twoSum(self, nums, target):\n        # Write your solution here\n        pass\n',
   Java: 'class Solution {\n    public int[] twoSum(int[] nums, int target) {\n        // Write your solution here\n        return new int[]{};\n    }\n}',
@@ -274,7 +284,7 @@ export default function App() {
     setAuthBusy(true); setAuthError('')
     try {
       const response = await apiFetch('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })
-      const data = await response.json()
+      const data = await readApiJson(response)
       if (!response.ok) throw new Error(data.error || 'Could not unlock Procode AI.')
       sessionStorage.setItem('procode-tab-auth', '1')
       setAuthenticated(true)
