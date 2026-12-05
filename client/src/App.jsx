@@ -31,6 +31,8 @@ export default function App() {
   const [problems, setProblems] = useState(() => { try { return JSON.parse(localStorage.getItem('vault-problems')) || initial } catch { return initial } })
   const [problemsLoaded, setProblemsLoaded] = useState(false)
   const [serverProblemsLoaded, setServerProblemsLoaded] = useState(false)
+  const [problemLoadError, setProblemLoadError] = useState('')
+  const [problemLoadAttempt, setProblemLoadAttempt] = useState(0)
   const [codes, setCodes] = useState(() => { try { return JSON.parse(localStorage.getItem('vault-codes')) || {} } catch { return {} } })
   const [session, setSession] = useState(() => readLocal('vault-session', null))
   const [sessionSummary, setSessionSummary] = useState(() => readLocal('vault-session-summary', null))
@@ -93,6 +95,7 @@ export default function App() {
       return
     }
     let cancelled = false
+    setProblemLoadError('')
     async function loadProblems() {
       try {
         const response = await apiFetch('/problems')
@@ -103,14 +106,14 @@ export default function App() {
         if (!cancelled) setProblems(saved)
         if (!cancelled) setServerProblemsLoaded(true)
       } catch (err) {
-        if (!cancelled) setToast(`Using this browser's saved list. Server sync failed: ${err.message}`)
+        if (!cancelled) setProblemLoadError(err.message || 'Could not load the shared programme list.')
       } finally {
         if (!cancelled) setProblemsLoaded(true)
       }
     }
     loadProblems()
     return () => { cancelled = true }
-  }, [authenticated])
+  }, [authenticated, problemLoadAttempt])
   useEffect(() => {
     if (!authenticated || !problemsLoaded || !serverProblemsLoaded) return
     apiFetch('/problems', {
@@ -293,6 +296,8 @@ export default function App() {
 
   if (!authReady) return <div className="grid min-h-screen place-items-center bg-[#090d18] text-sm text-slate-400">Loading Procode AI…</div>
   if (!authenticated) return <div className="grid min-h-screen place-items-center bg-[#090d18] px-4 text-slate-100"><form onSubmit={login} className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#101827] p-7 shadow-2xl"><div className="mb-6 flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-xl bg-indigo-500/20 text-indigo-300"><Code2 size={22}/></div><div><h1 className="text-xl font-bold">Procode <span className="text-indigo-300">AI</span></h1><p className="mt-1 text-xs text-slate-500">Enter your password to continue</p></div></div><label className="block text-xs font-medium text-slate-400">Password<input autoFocus type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#090d18] px-4 py-3 text-sm text-white outline-none focus:border-indigo-400" /></label>{authError && <p role="alert" className="mt-3 text-sm text-rose-300">{authError}</p>}<button disabled={authBusy || !password} className="mt-5 w-full rounded-xl bg-indigo-500 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-400 disabled:opacity-50">{authBusy ? 'Unlocking…' : 'Unlock app'}</button></form></div>
+  if (authenticated && !problemsLoaded) return <div className="grid min-h-screen place-items-center bg-[#090d18] text-sm text-slate-400">Loading saved programmes…</div>
+  if (authenticated && !serverProblemsLoaded) return <div className="grid min-h-screen place-items-center bg-[#090d18] px-4 text-slate-100"><div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#101827] p-6"><h1 className="text-lg font-semibold">Couldn’t load saved programmes</h1><p role="alert" className="mt-2 text-sm text-slate-400">{problemLoadError || 'The backend did not return the shared programme list.'}</p><button onClick={() => { setProblemsLoaded(false); setProblemLoadAttempt(n => n + 1) }} className="mt-5 rounded-xl bg-indigo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-400">Retry</button></div></div>
 
   return <div className="min-h-screen bg-[#090d18] text-slate-100">
     <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0c1220]/95 backdrop-blur">
