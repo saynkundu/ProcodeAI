@@ -100,7 +100,10 @@ export default function App() {
       try {
         const response = await apiFetch('/problems')
         const saved = await response.json()
-        if (!response.ok || !Array.isArray(saved)) throw new Error(saved.error || 'Could not load saved problems.')
+        if (!response.ok || !Array.isArray(saved)) {
+          const diagnostic = saved.diagnostic ? ` (${saved.diagnostic.storage}, ${saved.diagnostic.code})` : ''
+          throw new Error(`${saved.error || 'Could not load saved problems.'}${diagnostic}`)
+        }
         // The server owns the shared list. Merging this browser's local cache here
         // would make each browser display a different list and push it back upstream.
         if (!cancelled) setProblems(saved)
@@ -122,7 +125,8 @@ export default function App() {
     }).then(async response => {
       if (!response.ok) {
         const data = await response.json()
-        throw new Error(data.error || 'Could not save problems to the server.')
+        const diagnostic = data.diagnostic ? ` (${data.diagnostic.storage}, ${data.diagnostic.code})` : ''
+        throw new Error(`${data.error || 'Could not save problems to the server.'}${diagnostic}`)
       }
     }).catch(err => setToast(`Problem list is only saved in this browser: ${err.message}`))
   }, [problems, problemsLoaded, serverProblemsLoaded, authenticated])

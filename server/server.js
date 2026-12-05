@@ -225,7 +225,10 @@ app.get('/api/problems', async (_req, res) => {
   try { res.json(await readSavedProblems()) }
   catch (err) {
     console.error('read problems:', err)
-    res.status(500).json({ error: 'Could not load the saved problem list.' })
+    res.status(500).json({
+      error: 'Could not load the saved problem list.',
+      diagnostic: { storage: sql ? 'Neon database' : 'local file', code: err.code || err.name || 'unknown' }
+    })
   }
 })
 
@@ -240,7 +243,10 @@ app.put('/api/problems', async (req, res) => {
     res.json({ saved: problems.length })
   } catch (err) {
     console.error('save problems:', err)
-    res.status(500).json({ error: 'Could not save the problem list to the server.' })
+    res.status(500).json({
+      error: 'Could not save the problem list to the server.',
+      diagnostic: { storage: sql ? 'Neon database' : 'local file', code: err.code || err.name || 'unknown' }
+    })
   }
 })
 
