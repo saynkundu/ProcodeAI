@@ -98,11 +98,9 @@ export default function App() {
         const response = await apiFetch('/problems')
         const saved = await response.json()
         if (!response.ok || !Array.isArray(saved)) throw new Error(saved.error || 'Could not load saved problems.')
-        if (!cancelled) setProblems(current => {
-          const merged = new Map(current.map(p => [String(p.number), p]))
-          saved.forEach(p => merged.set(String(p.number), p))
-          return [...merged.values()]
-        })
+        // The server owns the shared list. Merging this browser's local cache here
+        // would make each browser display a different list and push it back upstream.
+        if (!cancelled) setProblems(saved)
         if (!cancelled) setServerProblemsLoaded(true)
       } catch (err) {
         if (!cancelled) setToast(`Using this browser's saved list. Server sync failed: ${err.message}`)
