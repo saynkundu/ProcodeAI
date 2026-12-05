@@ -22,7 +22,7 @@ npm run dev
 Open http://localhost:5173.
 
 ## Environment
-The backend reads `server/.env`. A local development file is included with safe defaults. Set `DATABASE_URL` to your Neon pooled connection string to store the saved problem list in Postgres; without it, local development uses `server/data/problems.json`. The app password is `procode123`; change `APP_PASSWORD` in `server/.env` to choose your own, then restart the backend. Login is remembered for the current tab only. Add your OpenAI API key to `OPENAI_API_KEY` when you're ready to use AI hints and reviews. Keep these values on the backend; never put them in the frontend.
+The backend reads `server/.env`. Set `DATABASE_URL` to your Neon pooled connection string to store the saved problem list in Postgres; without it, local development uses `server/data/problems.json`. The app password is `procode123`; change `APP_PASSWORD` in `server/.env` to choose your own, then restart the backend. Sign-in is restored from a secure backend cookie for up to 12 hours; programmes remain stored after sign-out or cookie expiry. Add your OpenAI API key to `OPENAI_API_KEY` when you're ready to use AI hints and reviews. Keep these values on the backend; never put them in the frontend.
 
 Code execution is optional and needs a Judge0 service. Set `JUDGE0_BASE_URL` to its endpoint, and add `JUDGE0_API_KEY` and `JUDGE0_HOST` if that service requires them. Leave these blank to use problem lookup and the practice workspace without code execution.
 
@@ -53,5 +53,5 @@ The frontend sends credentialed requests and the backend allows the origin in `C
 ## Current limitations
 - Problem lookup uses LeetCode's public GraphQL endpoint and requires an internet connection.
 - Judge0 executes submitted code, but this starter does not yet create hidden LeetCode test cases or claim Accepted. It sends stdin only; extend with problem-specific test harnesses and expected outputs to validate submissions.
-- Problems and drafts are local to the current browser/device. MongoDB, accounts, cloud sync and PWA install support are next phases.
+- Saved programmes are stored on the backend (Neon when `DATABASE_URL` is configured, or a local JSON file otherwise). Coding drafts remain in the current browser's localStorage.
 - Never expose OpenAI/Judge0 keys in frontend code. Never execute untrusted code directly on your Express server.

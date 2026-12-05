@@ -30,6 +30,7 @@ const clockText = seconds => `${String(Math.floor(seconds / 60)).padStart(2, '0'
 export default function App() {
   const [problems, setProblems] = useState(() => { try { return JSON.parse(localStorage.getItem('vault-problems')) || initial } catch { return initial } })
   const [problemsLoaded, setProblemsLoaded] = useState(false)
+  const [serverProblemsLoaded, setServerProblemsLoaded] = useState(false)
   const [codes, setCodes] = useState(() => { try { return JSON.parse(localStorage.getItem('vault-codes')) || {} } catch { return {} } })
   const [session, setSession] = useState(() => readLocal('vault-session', null))
   const [sessionSummary, setSessionSummary] = useState(() => readLocal('vault-session-summary', null))
@@ -71,14 +72,9 @@ export default function App() {
   useEffect(() => { if (sessionSummary) localStorage.setItem('vault-session-summary', JSON.stringify(sessionSummary)); else localStorage.removeItem('vault-session-summary') }, [sessionSummary])
   useEffect(() => {
     let cancelled = false
-    if (sessionStorage.getItem('procode-tab-auth') !== '1') {
-      setAuthReady(true)
-      return () => { cancelled = true }
-    }
     apiFetch('/auth/session').then(response => response.json()).then(data => {
       if (!cancelled) {
         setAuthenticated(Boolean(data.authenticated))
-        if (!data.authenticated) sessionStorage.removeItem('procode-tab-auth')
       }
     }).catch(() => {
       if (!cancelled) setAuthError('Cannot reach the backend. Start the server, then try again.')
@@ -91,7 +87,11 @@ export default function App() {
     return () => clearInterval(timer)
   }, [session])
   useEffect(() => {
-    if (!authenticated) return
+    if (!authenticated) {
+      setServerProblemsLoaded(false)
+      setProblemsLoaded(false)
+      return
+    }
     let cancelled = false
     async function loadProblems() {
       try {
@@ -103,6 +103,7 @@ export default function App() {
           saved.forEach(p => merged.set(String(p.number), p))
           return [...merged.values()]
         })
+        if (!cancelled) setServerProblemsLoaded(true)
       } catch (err) {
         if (!cancelled) setToast(`Using this browser's saved list. Server sync failed: ${err.message}`)
       } finally {
@@ -113,7 +114,7 @@ export default function App() {
     return () => { cancelled = true }
   }, [authenticated])
   useEffect(() => {
-    if (!authenticated || !problemsLoaded) return
+    if (!authenticated || !problemsLoaded || !serverProblemsLoaded) return
     apiFetch('/problems', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ problems })
@@ -123,7 +124,7 @@ export default function App() {
         throw new Error(data.error || 'Could not save problems to the server.')
       }
     }).catch(err => setToast(`Problem list is only saved in this browser: ${err.message}`))
-  }, [problems, problemsLoaded, authenticated])
+  }, [problems, problemsLoaded, serverProblemsLoaded, authenticated])
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 3000); return () => clearTimeout(t) } }, [toast])
 
   const visible = useMemo(() => problems.filter(p => {
@@ -210,7 +211,6 @@ export default function App() {
     setActiveId(null)
     setResult(null); setHint(''); setHintLevel(0)
     autoEvaluationStarted.current = false
-    sessionStorage.removeItem('procode-tab-auth')
     setAuthenticated(false)
   }
   function addProblem(e) {
@@ -286,7 +286,6 @@ export default function App() {
       const response = await apiFetch('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })
       const data = await readApiJson(response)
       if (!response.ok) throw new Error(data.error || 'Could not unlock Procode AI.')
-      sessionStorage.setItem('procode-tab-auth', '1')
       setAuthenticated(true)
       setPassword('')
     } catch (err) { setAuthError(err.message) }
