@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { java } from '@codemirror/lang-java'
 import { python } from '@codemirror/lang-python'
-import { Check, Code2, Filter, Lightbulb, Plus, Search, Trash2, ArrowLeft, Sparkles, X, RotateCw, Eye, EyeOff } from 'lucide-react'
+import { Check, Code2, Filter, Lightbulb, Plus, Search, Trash2, ArrowLeft, Sparkles, X, RotateCw, Eye, EyeOff, Maximize2, Minimize2 } from 'lucide-react'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 const apiFetch = (path, options = {}) => fetch(`${API}${path}`, { ...options, credentials: 'include' })
@@ -62,6 +62,8 @@ export default function App() {
   const [toast, setToast] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [isRotated, setIsRotated] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [fullscreenError, setFullscreenError] = useState('')
   const active = problems.find(p => p.id === activeId)
   const key = active ? `${active.id}-${language}` : ''
   const code = codes[key] ?? active?.starters?.[language] ?? starters[language]
@@ -133,6 +135,25 @@ export default function App() {
     }).catch(err => setToast(`Problem list is only saved in this browser: ${err.message}`))
   }, [problems, problemsLoaded, serverProblemsLoaded, authenticated])
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(''), 3000); return () => clearTimeout(t) } }, [toast])
+  useEffect(() => {
+    function syncFullscreenState() {
+      setIsFullscreen(Boolean(document.fullscreenElement))
+      setFullscreenError('')
+    }
+    document.addEventListener('fullscreenchange', syncFullscreenState)
+    return () => document.removeEventListener('fullscreenchange', syncFullscreenState)
+  }, [])
+  useEffect(() => {
+    function handleFullscreenShortcut(event) {
+      if (event.key.toLowerCase() !== 'f' || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
+      if ((!active || sessionSummary) && !document.fullscreenElement) return
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]')) return
+      event.preventDefault()
+      toggleFullscreen()
+    }
+    document.addEventListener('keydown', handleFullscreenShortcut)
+    return () => document.removeEventListener('keydown', handleFullscreenShortcut)
+  }, [active, sessionSummary])
 
   const visible = useMemo(() => problems.filter(p => {
     const q = query.toLowerCase()
@@ -143,6 +164,20 @@ export default function App() {
     setActiveId(p.id)
     setCodes(old => Object.fromEntries(Object.entries(old).filter(([draftKey]) => !draftKey.startsWith(`${p.id}-`))))
     setResult(null); setHint(''); setHintLevel(0)
+  }
+  async function toggleFullscreen() {
+    setFullscreenError('')
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen()
+      } else if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen()
+      } else {
+        throw new Error('Fullscreen mode is not supported by this browser.')
+      }
+    } catch (error) {
+      setFullscreenError(error.message || 'Could not change fullscreen mode.')
+    }
   }
   function toggleToday(id) {
     setTodayIds(old => old.includes(id) ? old.filter(item => item !== id) : [...old, id])
@@ -378,7 +413,22 @@ export default function App() {
         {session && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/20 bg-amber-300/5 px-4 py-3"><div><span className="text-xs text-slate-400">Time remaining</span><div className={cls('font-mono text-xl font-bold', remainingSeconds <= 60 ? 'text-rose-300' : 'text-amber-200')}>{clockText(remainingSeconds)}</div></div><span className="text-sm text-slate-400">Problem {session.index + 1} of {session.ids.length}</span><button disabled={busy} onClick={skipCurrent} className="rounded-xl border border-white/10 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-white/5 disabled:opacity-40">Skip problem</button></div>}
         <div className="grid gap-4 lg:grid-cols-[minmax(280px,.8fr)_minmax(0,1.2fr)]">
           <section className="rounded-2xl border border-white/10 bg-[#101827]">
-            <div className="border-b border-white/10 p-4"><div className="mb-2 flex items-center gap-2"><span className="text-xs text-slate-500">#{active.number}</span><span className={cls('rounded-full px-2 py-1 text-[10px]', active.difficulty === 'Easy' ? 'bg-emerald-400/10 text-emerald-300' : active.difficulty === 'Medium' ? 'bg-amber-400/10 text-amber-300' : 'bg-rose-400/10 text-rose-300')}>{active.difficulty}</span></div><h2 className="text-xl font-bold">{active.title}</h2><div className="mt-2 flex flex-wrap gap-2">{(active.topics || []).map(t => <span key={t} className="rounded-md bg-white/5 px-2 py-1 text-[11px] text-slate-400">{t}</span>)}</div></div>
+            <div className="border-b border-white/10 p-4">
+              <div className="mb-2 flex items-center gap-2"><span className="text-xs text-slate-500">#{active.number}</span><span className={cls('rounded-full px-2 py-1 text-[10px]', active.difficulty === 'Easy' ? 'bg-emerald-400/10 text-emerald-300' : active.difficulty === 'Medium' ? 'bg-amber-400/10 text-amber-300' : 'bg-rose-400/10 text-rose-300')}>{active.difficulty}</span></div>
+              <h2 className="text-xl font-bold">{active.title}</h2>
+              <div className="mt-2 flex flex-wrap gap-2">{(active.topics || []).map(t => <span key={t} className="rounded-md bg-white/5 px-2 py-1 text-[11px] text-slate-400">{t}</span>)}</div>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => setIsRotated(rotated => !rotated)} aria-label="Rotate page 180 degrees" aria-pressed={isRotated} className="mobile-rotate-button inline-flex items-center gap-2 rounded-lg border border-indigo-300/30 bg-indigo-500 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-400">
+                  <RotateCw size={15} aria-hidden="true" /> Rotate
+                </button>
+                <button type="button" onClick={toggleFullscreen} aria-label={isFullscreen ? 'Exit fullscreen mode' : 'Enter fullscreen mode'} aria-keyshortcuts="F" aria-pressed={isFullscreen} title="Toggle fullscreen (F)" className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10">
+                  {isFullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+                  {isFullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)'}
+                </button>
+              </div>
+              {isFullscreen && <p role="status" aria-live="polite" className="mt-3 rounded-lg border border-emerald-400/20 bg-emerald-400/10 px-3 py-2 text-xs font-medium text-emerald-200">Fullscreen mode active. Press F outside the editor or select Exit fullscreen to leave.</p>}
+              {fullscreenError && <p role="alert" className="mt-3 rounded-lg border border-rose-400/20 bg-rose-400/10 px-3 py-2 text-xs text-rose-200">{fullscreenError}</p>}
+            </div>
             <div className="space-y-5 p-4"><div><h3 className="mb-2 text-sm font-semibold">Description</h3><p className="whitespace-pre-wrap text-sm leading-6 text-slate-400">{active.description}</p></div>{active.examples && <div><h3 className="mb-2 text-sm font-semibold">Examples</h3><pre className="whitespace-pre-wrap rounded-xl bg-[#090d18] p-3 text-xs leading-5 text-slate-400">{active.examples}</pre></div>}{active.constraints && <div><h3 className="mb-2 text-sm font-semibold">Constraints</h3><p className="whitespace-pre-wrap text-xs leading-5 text-slate-400">{active.constraints}</p></div>}
               <div className="rounded-xl border border-indigo-400/15 bg-indigo-400/5 p-3"><div className="mb-2 flex items-center gap-2 text-sm font-semibold text-indigo-200"><Lightbulb size={16}/> AI Hint</div>{hint ? <p className="whitespace-pre-wrap text-sm leading-6 text-slate-300">{hint}</p> : <p className="mb-3 text-xs text-slate-500">Hints are hidden until you request one. Try independently first.</p>}<button disabled={busy || hintLevel >= 3} onClick={requestHint} className="rounded-lg border border-indigo-300/20 px-3 py-2 text-xs font-semibold text-indigo-200 disabled:opacity-40">{hint ? 'Reveal next hint' : 'Reveal hint'} · {Math.min(hintLevel + 1, 3)}/3</button></div>
             </div>
@@ -403,15 +453,5 @@ export default function App() {
     </form></div>}
     {toast && <div className="fixed bottom-20 left-1/2 z-[60] -translate-x-1/2 rounded-xl border border-white/10 bg-[#202b40] px-4 py-3 text-sm shadow-xl lg:bottom-6">{toast}</div>}
     </div>
-    {active && !sessionSummary && <button
-      type="button"
-      onClick={() => setIsRotated(rotated => !rotated)}
-      aria-label="Rotate page 180 degrees"
-      aria-pressed={isRotated}
-      className="mobile-rotate-button fixed bottom-5 right-5 z-[70] inline-flex items-center gap-2 rounded-full border border-indigo-300/30 bg-indigo-500 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-950/50 transition-colors hover:bg-indigo-400"
-    >
-      <RotateCw size={17} aria-hidden="true" />
-      Rotate
-    </button>}
   </div>
 }
