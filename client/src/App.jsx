@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { java } from '@codemirror/lang-java'
 import { python } from '@codemirror/lang-python'
-import { Check, Code2, Filter, Lightbulb, Plus, Search, Trash2, ArrowLeft, Sparkles, X } from 'lucide-react'
+import { Check, Code2, Filter, Lightbulb, Plus, Search, Trash2, ArrowLeft, Sparkles, X, RotateCw, Eye, EyeOff } from 'lucide-react'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 const apiFetch = (path, options = {}) => fetch(`${API}${path}`, { ...options, credentials: 'include' })
@@ -60,6 +60,8 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false)
   const autoEvaluationStarted = useRef(false)
   const [toast, setToast] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [isRotated, setIsRotated] = useState(false)
   const active = problems.find(p => p.id === activeId)
   const key = active ? `${active.id}-${language}` : ''
   const code = codes[key] ?? active?.starters?.[language] ?? starters[language]
@@ -299,11 +301,30 @@ export default function App() {
   function remove(id) { setProblems(old => old.filter(p => p.id !== id)); setTodayIds(old => old.filter(item => item !== id)); if (activeId === id) setActiveId(null) }
 
   if (!authReady) return <div className="grid min-h-screen place-items-center bg-[#090d18] text-sm text-slate-400">Loading Procode AI…</div>
-  if (!authenticated) return <div className="grid min-h-screen place-items-center bg-[#090d18] px-4 text-slate-100"><form onSubmit={login} className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#101827] p-7 shadow-2xl"><div className="mb-6 flex items-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-xl bg-indigo-500/20 text-indigo-300"><Code2 size={22}/></div><div><h1 className="text-xl font-bold">Procode <span className="text-indigo-300">AI</span></h1><p className="mt-1 text-xs text-slate-500">Enter your password to continue</p></div></div><label className="block text-xs font-medium text-slate-400">Password<input autoFocus type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#090d18] px-4 py-3 text-sm text-white outline-none focus:border-indigo-400" /></label>{authError && <p role="alert" className="mt-3 text-sm text-rose-300">{authError}</p>}<button disabled={authBusy || !password} className="mt-5 w-full rounded-xl bg-indigo-500 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-400 disabled:opacity-50">{authBusy ? 'Unlocking…' : 'Unlock app'}</button></form></div>
+  if (!authenticated) return <div className="grid min-h-screen place-items-center bg-[#090d18] px-4 text-slate-100">
+    <form onSubmit={login} className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#101827] p-7 shadow-2xl">
+      <div className="mb-6 flex items-center gap-3">
+        <div className="grid h-11 w-11 place-items-center rounded-xl bg-indigo-500/20 text-indigo-300"><Code2 size={22}/></div>
+        <div><h1 className="text-xl font-bold">Procode <span className="text-indigo-300">AI</span></h1><p className="mt-1 text-xs text-slate-500">Enter your password to continue</p></div>
+      </div>
+      <label className="block text-xs font-medium text-slate-400">
+        Password
+        <span className="relative mt-2 block">
+          <input autoFocus type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#090d18] px-4 py-3 pr-12 text-sm text-white outline-none focus:border-indigo-400" />
+          <button type="button" onClick={() => setShowPassword(visible => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className="absolute inset-y-0 right-0 inline-flex items-center px-4 text-slate-400 hover:text-white">
+            {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+          </button>
+        </span>
+      </label>
+      {authError && <p role="alert" className="mt-3 text-sm text-rose-300">{authError}</p>}
+      <button disabled={authBusy || !password} className="mt-5 w-full rounded-xl bg-indigo-500 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-400 disabled:opacity-50">{authBusy ? 'Unlocking…' : 'Unlock app'}</button>
+    </form>
+  </div>
   if (authenticated && !problemsLoaded) return <div className="grid min-h-screen place-items-center bg-[#090d18] text-sm text-slate-400">Loading saved programmes…</div>
   if (authenticated && !serverProblemsLoaded) return <div className="grid min-h-screen place-items-center bg-[#090d18] px-4 text-slate-100"><div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#101827] p-6"><h1 className="text-lg font-semibold">Couldn’t load saved programmes</h1><p role="alert" className="mt-2 text-sm text-slate-400">{problemLoadError || 'The backend did not return the shared programme list.'}</p><button onClick={() => { setProblemsLoaded(false); setProblemLoadAttempt(n => n + 1) }} className="mt-5 rounded-xl bg-indigo-500 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-400">Retry</button></div></div>
 
   return <div className="min-h-screen bg-[#090d18] text-slate-100">
+    <div className={cls('app-rotate-target', isRotated && 'app-rotated')}>
     <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0c1220]/95 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-[1450px] items-center justify-between px-4 sm:px-6">
         <button onClick={() => { if (!session) setActiveId(null) }} className="flex items-center gap-2.5 text-left">
@@ -381,5 +402,16 @@ export default function App() {
       <button className="mt-5 w-full rounded-xl bg-indigo-500 px-4 py-3 text-sm font-bold hover:bg-indigo-400">Add to my programmes</button>
     </form></div>}
     {toast && <div className="fixed bottom-20 left-1/2 z-[60] -translate-x-1/2 rounded-xl border border-white/10 bg-[#202b40] px-4 py-3 text-sm shadow-xl lg:bottom-6">{toast}</div>}
+    </div>
+    {active && !sessionSummary && <button
+      type="button"
+      onClick={() => setIsRotated(rotated => !rotated)}
+      aria-label="Rotate page 180 degrees"
+      aria-pressed={isRotated}
+      className="mobile-rotate-button fixed bottom-5 right-5 z-[70] inline-flex items-center gap-2 rounded-full border border-indigo-300/30 bg-indigo-500 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-950/50 transition-colors hover:bg-indigo-400"
+    >
+      <RotateCw size={17} aria-hidden="true" />
+      Rotate
+    </button>}
   </div>
 }
